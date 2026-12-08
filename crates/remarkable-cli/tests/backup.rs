@@ -193,7 +193,11 @@ async fn incremental_skips_local_files_with_newer_or_equal_mtime() {
     std::fs::write(&local_pdf, b"local stale bytes").unwrap();
     #[expect(clippy::duration_suboptimal_units, reason = "Unix timestamp")]
     let newer = SystemTime::UNIX_EPOCH + Duration::from_secs(1_710_000_000);
-    filetime::set_file_mtime(&local_pdf, filetime::FileTime::from_system_time(newer)).unwrap();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(&local_pdf)
+        .unwrap();
+    file.set_modified(newer).unwrap();
 
     let out = backup::run_with_conn(&conn, DATA_DIR, &args(dest.path(), true, false))
         .await
@@ -224,7 +228,11 @@ async fn incremental_re_fetches_local_files_with_older_mtime() {
     let local_pdf = xochitl_local.join(format!("{DOC_PDF_UUID}.pdf"));
     std::fs::write(&local_pdf, b"local old bytes").unwrap();
     let older = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    filetime::set_file_mtime(&local_pdf, filetime::FileTime::from_system_time(older)).unwrap();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(&local_pdf)
+        .unwrap();
+    file.set_modified(older).unwrap();
 
     let out = backup::run_with_conn(&conn, DATA_DIR, &args(dest.path(), true, false))
         .await

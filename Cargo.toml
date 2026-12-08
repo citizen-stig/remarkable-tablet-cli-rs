@@ -21,7 +21,6 @@ readme = "README.md"
 anyhow = "1.0"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
-filetime = "0.2"
 futures = "0.3"
 glob = "0.3"
 russh = "=0.66.1"
@@ -32,7 +31,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs"] }
 toml = { version = "1.1", default-features = false, features = ["parse", "serde"] }
-toml_edit = "0.22"
+toml_edit = "0.25"
 uuid = { version = "1", features = ["v4", "serde"] }
 
 # In-tree crates referenced by sibling crates.

@@ -72,7 +72,10 @@ impl FakeConnection {
     pub fn set_file_with_mtime(&self, path: &str, data: impl AsRef<[u8]>, mtime: SystemTime) {
         self.set_file(path, data);
         let p = self.local(path);
-        filetime::set_file_mtime(&p, filetime::FileTime::from_system_time(mtime))
+        std::fs::File::options()
+            .write(true)
+            .open(&p)
+            .and_then(|file| file.set_modified(mtime))
             .expect("set mtime");
     }
 

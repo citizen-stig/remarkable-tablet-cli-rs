@@ -37,7 +37,6 @@ uuid.workspace = true
 [dev-dependencies]
 remarkable-tablet = { workspace = true, features = ["test-utils"] }
 assert_cmd = "2"
-filetime.workspace = true
 insta = "1"
 predicates = "3"
 tempfile.workspace = true
