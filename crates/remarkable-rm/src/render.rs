@@ -377,7 +377,7 @@ fn is_eraser(pen: Pen) -> bool {
 /// strokes layer like a real highlighter; every other color is opaque.
 fn pen_color_to_rgba(color: PenColor) -> Color {
     match color {
-        PenColor::Black => Color::from_rgba8(0, 0, 0, 0xFF),
+        PenColor::Black | PenColor::Unknown(_) => Color::from_rgba8(0, 0, 0, 0xFF),
         PenColor::Gray => Color::from_rgba8(0x80, 0x80, 0x80, 0xFF),
         PenColor::White => Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
         PenColor::Yellow => Color::from_rgba8(0xFF, 0xC4, 0x00, 0xFF),

@@ -113,8 +113,10 @@ fn read_block<'a>(reader: &mut Reader<'a>) -> Result<Block<'a>, ParseError> {
     let min_version = reader.read_u8()?;
     let current_version = reader.read_u8()?;
     let block_type = reader.read_u8()?;
-    let length_usize = usize::try_from(length)
-        .map_err(|_| ParseError::InvalidBlock("block length overflows usize"))?;
+    let length_usize = usize::try_from(length).map_err(|_| ParseError::LengthOverflow {
+        what: "block length",
+        got: length.into(),
+    })?;
     let body = reader.read_bounded(length_usize)?;
     Ok(Block {
         header: BlockHeader {

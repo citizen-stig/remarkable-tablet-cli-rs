@@ -28,29 +28,24 @@ pub enum ParseError {
     #[error("varuint overflow: encoded value exceeds u64 range")]
     VarUIntOverflow,
 
-    #[error("subblock length mismatch: declared {declared}, consumed {consumed}")]
-    SubBlockLengthMismatch { declared: u32, consumed: u32 },
-
-    #[error("invalid pen value: {0}")]
-    InvalidPen(u32),
-
-    #[error("invalid pen color: {0}")]
-    InvalidPenColor(u32),
-
-    #[error("invalid paragraph style: {0}")]
-    InvalidParagraphStyle(u8),
-
-    #[error("invalid inline format code: {0}")]
-    InvalidInlineFormat(u32),
-
     #[error("invalid text CRDT: {0}")]
     InvalidText(String),
 
     #[error("invalid UTF-8 in string field")]
     InvalidUtf8,
 
-    #[error("invalid block: {0}")]
-    InvalidBlock(&'static str),
+    #[error("{what}: {count} exceeds the {remaining} bytes left")]
+    CountExceedsData {
+        what: &'static str,
+        count: u64,
+        remaining: usize,
+    },
+
+    #[error("{what}: {got} does not fit in usize")]
+    LengthOverflow { what: &'static str, got: u64 },
+
+    #[error("point data length {length} is not a multiple of point size {point_size}")]
+    InvalidPointData { length: usize, point_size: usize },
 
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),

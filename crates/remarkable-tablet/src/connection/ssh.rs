@@ -384,10 +384,6 @@ impl TabletConnection for SshConnection {
     }
 
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), TabletError> {
-        // `Sftp::write` opens with `OpenFlags::WRITE` only — missing `CREATE`,
-        // so it fails on new files with "No such file". `create` opens with
-        // `CREATE | TRUNCATE | WRITE`, which is what we want for both new
-        // writes and overwrites.
         let mut file = self
             .sftp()
             .await?

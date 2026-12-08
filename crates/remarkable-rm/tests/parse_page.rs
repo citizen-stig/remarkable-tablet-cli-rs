@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use remarkable_rm::{BlockType, CrdtId, Pen, PenColor, parse_page};
+use remarkable_rm::{BlockType, CrdtId, Pen, PenColor, RenderOptions, parse_page, render_page};
 
 const SMOKE: &[u8] = include_bytes!("fixtures/smoke.rm");
 const PENS_SMALL: &[u8] = include_bytes!("fixtures/pens-small.rm");
@@ -96,10 +96,12 @@ fn fixtures_have_no_invalid_pen_values() {
         let page = parse_page(bytes).unwrap();
         for layer in &page.layers {
             for line in &layer.lines {
-                // Implicit: parsing succeeded → all pen/color enum values
-                // are valid. This test exists to lock that contract in.
-                let _ = line.tool;
-                let _ = line.color;
+                assert!(!matches!(line.tool, Pen::Unknown(_)), "{:?}", line.tool);
+                assert!(
+                    !matches!(line.color, PenColor::Unknown(_)),
+                    "{:?}",
+                    line.color
+                );
             }
         }
     }
@@ -130,7 +132,8 @@ fn nested_groups_flatten_in_crdt_order() {
             b_id,
             group_item_id,
             CrdtId::SENTINEL,
-            PenColor::Blue,
+            BALLPOINT_V2,
+            BLUE,
         ),
         group_item_block(layer_node_id, group_item_id, a_id, b_id, group_node_id),
         line_item_block(
@@ -138,14 +141,16 @@ fn nested_groups_flatten_in_crdt_order() {
             c_id,
             CrdtId::SENTINEL,
             CrdtId::SENTINEL,
-            PenColor::Red,
+            BALLPOINT_V2,
+            RED,
         ),
         line_item_block(
             layer_node_id,
             a_id,
             CrdtId::SENTINEL,
             group_item_id,
-            PenColor::Black,
+            BALLPOINT_V2,
+            BLACK,
         ),
     ]);
 
@@ -155,6 +160,66 @@ fn nested_groups_flatten_in_crdt_order() {
     let colors: Vec<_> = page.layers[0].lines.iter().map(|line| line.color).collect();
     assert_eq!(colors, vec![PenColor::Black, PenColor::Red, PenColor::Blue]);
 }
+
+fn single_layer_page(item: Vec<u8>) -> Vec<u8> {
+    let layer_node_id = CrdtId { author: 1, seq: 10 };
+    page_bytes([
+        scene_tree_block(CrdtId { author: 1, seq: 1 }, layer_node_id, CrdtId::ROOT),
+        group_item_block(
+            CrdtId::ROOT,
+            CrdtId { author: 1, seq: 29 },
+            CrdtId::SENTINEL,
+            CrdtId::SENTINEL,
+            layer_node_id,
+        ),
+        item,
+    ])
+}
+
+#[test]
+fn unknown_pen_and_color_are_kept_and_rendered() {
+    let layer_node_id = CrdtId { author: 1, seq: 10 };
+    let bytes = single_layer_page(line_item_block(
+        layer_node_id,
+        CrdtId { author: 1, seq: 30 },
+        CrdtId::SENTINEL,
+        CrdtId::SENTINEL,
+        99,
+        98,
+    ));
+
+    let page = parse_page(&bytes).unwrap();
+    let line = &page.layers[0].lines[0];
+    assert_eq!(line.tool, Pen::Unknown(99));
+    assert_eq!(line.color, PenColor::Unknown(98));
+    render_page(&page, RenderOptions::default()).unwrap();
+}
+
+#[test]
+fn scene_item_with_mismatched_type_is_skipped() {
+    let layer_node_id = CrdtId { author: 1, seq: 10 };
+    // A line block whose value is tagged as a group item (0x02).
+    let mut value = vec![0x02];
+    push_id_field(&mut value, 2, layer_node_id);
+    let bytes = single_layer_page(scene_item_block(
+        BlockType::SceneLineItem,
+        2,
+        layer_node_id,
+        CrdtId { author: 1, seq: 30 },
+        CrdtId::SENTINEL,
+        CrdtId::SENTINEL,
+        &value,
+    ));
+
+    let page = parse_page(&bytes).unwrap();
+    assert!(page.layers[0].lines.is_empty());
+}
+
+// Wire values from spec §7.2/§7.3.
+const BALLPOINT_V2: u32 = 15;
+const BLACK: u32 = 0;
+const BLUE: u32 = 6;
+const RED: u32 = 7;
 
 const FILE_HEADER: &[u8; 43] = b"reMarkable .lines file, version=6          ";
 
@@ -203,7 +268,8 @@ fn line_item_block(
     item_id: CrdtId,
     left_id: CrdtId,
     right_id: CrdtId,
-    color: PenColor,
+    pen: u32,
+    color: u32,
 ) -> Vec<u8> {
     let mut points = Vec::new();
     points.extend_from_slice(&1.0_f32.to_le_bytes());
@@ -214,8 +280,8 @@ fn line_item_block(
     points.push(255);
 
     let mut value = vec![0x03];
-    push_u32_field(&mut value, 1, Pen::BallpointV2 as u32);
-    push_u32_field(&mut value, 2, color as u32);
+    push_u32_field(&mut value, 1, pen);
+    push_u32_field(&mut value, 2, color);
     push_f64_field(&mut value, 3, 1.0);
     push_f32_field(&mut value, 4, 0.0);
     push_subblock(&mut value, 5, &points);

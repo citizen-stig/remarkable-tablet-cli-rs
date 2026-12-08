@@ -45,10 +45,13 @@ pub fn read_scene_item<'a, V>(
     } else {
         let mut sub = body.read_subblock(6)?;
         let item_type = sub.read_u8()?;
-        if item_type != expected_item_type as u8 {
-            return Err(ParseError::InvalidBlock("scene item type mismatch"));
+        // A mismatched item type is treated like a value-less item and skipped,
+        // as rmscene does, instead of failing the whole page.
+        if item_type == expected_item_type as u8 {
+            Some(parse_value(&mut sub)?)
+        } else {
+            None
         }
-        Some(parse_value(&mut sub)?)
     };
 
     Ok(ItemEnvelope {

@@ -233,6 +233,7 @@ impl RootText {
                             InlineFormat::BoldEnd => next.bold = false,
                             InlineFormat::ItalicStart => next.italic = true,
                             InlineFormat::ItalicEnd => next.italic = false,
+                            InlineFormat::Unknown(_) => {}
                         }
                         para.spans.push(span);
                         span = next;

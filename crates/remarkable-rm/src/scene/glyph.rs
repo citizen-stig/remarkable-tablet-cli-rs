@@ -26,7 +26,7 @@ pub fn read_glyph(body: &mut Reader<'_>) -> Result<GlyphRange, ParseError> {
             body.read_int(index)?;
         }
     }
-    let color = PenColor::from_u32(body.read_int(4)?)?;
+    let color = PenColor::from_u32(body.read_int(4)?);
     let text = body.read_string_subblock(5)?.to_owned();
     let mut sub = body.read_subblock(6)?;
     let count = sub.read_varuint()?;

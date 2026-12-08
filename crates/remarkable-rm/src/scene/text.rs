@@ -5,46 +5,50 @@ use crate::error::ParseError;
 use crate::primitives::Reader;
 
 /// Inline formatting code — spec §8.4. Lives on a text item with an empty
-/// string body.
+/// string body. Codes this crate doesn't know (e.g. from newer firmware)
+/// are kept as `Unknown` instead of failing the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u32)]
 pub enum InlineFormat {
-    BoldStart = 1,
-    BoldEnd = 2,
-    ItalicStart = 3,
-    ItalicEnd = 4,
+    BoldStart,
+    BoldEnd,
+    ItalicStart,
+    ItalicEnd,
+    Unknown(u32),
 }
 
 impl InlineFormat {
-    pub fn from_u32(v: u32) -> Result<Self, ParseError> {
-        Ok(match v {
+    #[must_use]
+    pub const fn from_u32(v: u32) -> Self {
+        match v {
             1 => Self::BoldStart,
             2 => Self::BoldEnd,
             3 => Self::ItalicStart,
             4 => Self::ItalicEnd,
-            other => return Err(ParseError::InvalidInlineFormat(other)),
-        })
+            other => Self::Unknown(other),
+        }
     }
 }
 
-/// Paragraph style — spec §8.5.
+/// Paragraph style — spec §8.5. Unknown values are kept as `Unknown` and
+/// rendered as plain text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum ParagraphStyle {
-    Basic = 0,
-    Plain = 1,
-    Heading = 2,
-    Bold = 3,
-    Bullet = 4,
-    Bullet2 = 5,
-    CheckboxUnchecked = 6,
-    CheckboxChecked = 7,
-    Numbered = 10,
+    Basic,
+    Plain,
+    Heading,
+    Bold,
+    Bullet,
+    Bullet2,
+    CheckboxUnchecked,
+    CheckboxChecked,
+    Numbered,
+    Unknown(u8),
 }
 
 impl ParagraphStyle {
-    pub fn from_u8(v: u8) -> Result<Self, ParseError> {
-        Ok(match v {
+    #[must_use]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
             0 => Self::Basic,
             1 => Self::Plain,
             2 => Self::Heading,
@@ -54,8 +58,8 @@ impl ParagraphStyle {
             6 => Self::CheckboxUnchecked,
             7 => Self::CheckboxChecked,
             10 => Self::Numbered,
-            other => return Err(ParseError::InvalidParagraphStyle(other)),
-        })
+            other => Self::Unknown(other),
+        }
     }
 }
 
@@ -129,8 +133,19 @@ pub fn read_root_text_block(body: &mut Reader<'_>) -> Result<RootText, ParseErro
     })
 }
 
+/// Read a count or length that sizes an allocation. Every counted element
+/// takes at least one byte, so a value above the bytes left is corrupt input.
 fn bounded_count(r: &mut Reader<'_>, what: &'static str) -> Result<usize, ParseError> {
-    usize::try_from(r.read_varuint()?).map_err(|_| ParseError::InvalidBlock(what))
+    let count = r.read_varuint()?;
+    let remaining = r.remaining();
+    match usize::try_from(count) {
+        Ok(n) if n <= remaining => Ok(n),
+        _ => Err(ParseError::CountExceedsData {
+            what,
+            count,
+            remaining,
+        }),
+    }
 }
 
 fn read_text_item(body: &mut Reader<'_>) -> Result<TextItem, ParseError> {
@@ -153,7 +168,7 @@ fn read_text_item(body: &mut Reader<'_>) -> Result<TextItem, ParseError> {
         {
             Some(TextContent::Format(InlineFormat::from_u32(
                 sub.read_int(2)?,
-            )?))
+            )))
         } else {
             let text = std::str::from_utf8(bytes)
                 .map_err(|_| ParseError::InvalidUtf8)?
@@ -175,10 +190,61 @@ fn read_paragraph_format(body: &mut Reader<'_>) -> Result<ParagraphFormat, Parse
     let char_id = body.read_crdt_id()?;
     let timestamp = body.read_id(1)?;
     let mut sub = body.read_subblock(2)?;
-    let style = ParagraphStyle::from_u8(sub.read_byte(1)?)?;
+    let style = ParagraphStyle::from_u8(sub.read_byte(1)?);
     Ok(ParagraphFormat {
         char_id,
         timestamp,
         style,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn varuint(mut v: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        loop {
+            #[allow(clippy::cast_possible_truncation)] // masked to 7 bits
+            let byte = (v & 0x7F) as u8;
+            v >>= 7;
+            if v == 0 {
+                out.push(byte);
+                return out;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+
+    fn subblock(index: u8, content: &[u8]) -> Vec<u8> {
+        let mut out = vec![(index << 4) | 0x0C];
+        out.extend_from_slice(&u32::try_from(content.len()).unwrap().to_le_bytes());
+        out.extend_from_slice(content);
+        out
+    }
+
+    #[test]
+    fn huge_text_item_count_is_rejected_without_allocating() {
+        let items = subblock(1, &subblock(1, &varuint(1 << 40)));
+        let mut body = vec![0x1F, 0x00, 0x00]; // tag(1, Id), CrdtId(0, 0)
+        body.extend(subblock(2, &items));
+        let result = read_root_text_block(&mut Reader::new(&body));
+        assert!(
+            matches!(
+                result,
+                Err(ParseError::CountExceedsData {
+                    what: "text item count",
+                    count: 0x100_0000_0000,
+                    remaining: 0,
+                })
+            ),
+            "got {result:?}"
+        );
+    }
+
+    #[test]
+    fn unknown_style_and_format_codes_are_kept() {
+        assert_eq!(ParagraphStyle::from_u8(99), ParagraphStyle::Unknown(99));
+        assert_eq!(InlineFormat::from_u32(99), InlineFormat::Unknown(99));
+    }
 }

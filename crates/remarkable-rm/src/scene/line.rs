@@ -5,34 +5,36 @@ use crate::error::ParseError;
 use crate::primitives::Reader;
 use crate::tag::TagType;
 
-/// Pen tools — spec §7.2. Values 9-11, 19-20, and 22 are reserved/invalid
-/// and rejected by [`Pen::from_u32`].
+/// Pen tools — spec §7.2. Values this crate doesn't know (e.g. a pen added
+/// by newer firmware) are kept as `Unknown` and drawn with a plain stroke
+/// instead of failing the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[repr(u32)]
 pub enum Pen {
-    PaintbrushV1 = 0,
-    PencilV1 = 1,
-    BallpointV1 = 2,
-    MarkerV1 = 3,
-    FinelinerV1 = 4,
-    HighlighterV1 = 5,
-    Eraser = 6,
-    MechanicalPencilV1 = 7,
-    EraserAreaSelect = 8,
-    PaintbrushV2 = 12,
-    MechanicalPencilV2 = 13,
-    PencilV2 = 14,
-    BallpointV2 = 15,
-    MarkerV2 = 16,
-    FinelinerV2 = 17,
-    HighlighterV2 = 18,
-    Calligraphy = 21,
-    Shader = 23,
+    PaintbrushV1,
+    PencilV1,
+    BallpointV1,
+    MarkerV1,
+    FinelinerV1,
+    HighlighterV1,
+    Eraser,
+    MechanicalPencilV1,
+    EraserAreaSelect,
+    PaintbrushV2,
+    MechanicalPencilV2,
+    PencilV2,
+    BallpointV2,
+    MarkerV2,
+    FinelinerV2,
+    HighlighterV2,
+    Calligraphy,
+    Shader,
+    Unknown(u32),
 }
 
 impl Pen {
-    pub fn from_u32(v: u32) -> Result<Self, ParseError> {
-        Ok(match v {
+    #[must_use]
+    pub const fn from_u32(v: u32) -> Self {
+        match v {
             0 => Self::PaintbrushV1,
             1 => Self::PencilV1,
             2 => Self::BallpointV1,
@@ -51,34 +53,36 @@ impl Pen {
             18 => Self::HighlighterV2,
             21 => Self::Calligraphy,
             23 => Self::Shader,
-            other => return Err(ParseError::InvalidPen(other)),
-        })
+            other => Self::Unknown(other),
+        }
     }
 }
 
-/// Pen colors — spec §7.3.
+/// Pen colors — spec §7.3. Unknown values are kept as `Unknown` and drawn
+/// black unless the stroke carries an explicit RGBA colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[repr(u32)]
 pub enum PenColor {
-    Black = 0,
-    Gray = 1,
-    White = 2,
-    Yellow = 3,
-    Green = 4,
-    Pink = 5,
-    Blue = 6,
-    Red = 7,
-    GrayOverlap = 8,
-    Highlight = 9,
-    GreenV2 = 10,
-    Cyan = 11,
-    Magenta = 12,
-    YellowV2 = 13,
+    Black,
+    Gray,
+    White,
+    Yellow,
+    Green,
+    Pink,
+    Blue,
+    Red,
+    GrayOverlap,
+    Highlight,
+    GreenV2,
+    Cyan,
+    Magenta,
+    YellowV2,
+    Unknown(u32),
 }
 
 impl PenColor {
-    pub fn from_u32(v: u32) -> Result<Self, ParseError> {
-        Ok(match v {
+    #[must_use]
+    pub const fn from_u32(v: u32) -> Self {
+        match v {
             0 => Self::Black,
             1 => Self::Gray,
             2 => Self::White,
@@ -93,8 +97,8 @@ impl PenColor {
             11 => Self::Cyan,
             12 => Self::Magenta,
             13 => Self::YellowV2,
-            other => return Err(ParseError::InvalidPenColor(other)),
-        })
+            other => Self::Unknown(other),
+        }
     }
 }
 
@@ -131,8 +135,8 @@ const POINT_SIZE_V2: usize = 14;
 /// Read a `Line` value (spec §7) from the body of a `SceneLineItemBlock`'s
 /// value sub-block. The caller has already consumed the `item_type` byte.
 pub fn read_line(body: &mut Reader<'_>, current_version: u8) -> Result<Line, ParseError> {
-    let tool = Pen::from_u32(body.read_int(1)?)?;
-    let color = PenColor::from_u32(body.read_int(2)?)?;
+    let tool = Pen::from_u32(body.read_int(1)?);
+    let color = PenColor::from_u32(body.read_int(2)?);
     let thickness_scale = body.read_double(3)?;
     let starting_length = body.read_float(4)?;
 
@@ -174,9 +178,10 @@ fn read_points(reader: &mut Reader<'_>, current_version: u8) -> Result<Vec<Point
     };
     let total = reader.remaining();
     if !total.is_multiple_of(point_size) {
-        return Err(ParseError::InvalidBlock(
-            "point data length is not a multiple of point size",
-        ));
+        return Err(ParseError::InvalidPointData {
+            length: total,
+            point_size,
+        });
     }
     let count = total / point_size;
     let mut points = Vec::with_capacity(count);

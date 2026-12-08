@@ -1,13 +1,13 @@
 //! Parser and renderer for reMarkable `.rm` notebook page files.
 //!
-//! Notebook pages on the tablet are stored as a per-page binary format
-//! (versions 3 through 6). This crate decodes the bytes into stroke data
-//! and rasterizes the strokes to PNG.
+//! Notebook pages on the tablet are stored as a per-page binary format.
+//! This crate decodes version 6 (firmware 3.x) into layers, strokes and
+//! typed text and rasterizes a page to PNG. Older versions are rejected with
+//! [`ParseError::UnsupportedVersion`].
 //!
-//! The wire format is documented in `RM_FORMAT_V6_SPEC.md` at the workspace
-//! root. The implementation matches that document section-by-section.
-//!
-//! Phase status: v6 parser implemented; PNG rendering is Phase 4 step 11.
+//! The reference implementation of the format is
+//! [rmscene](https://github.com/ricklupton/rmscene). `spec §N` references in
+//! the source point to the maintainer's unpublished format notes.
 
 pub mod blocks;
 pub mod crdt;

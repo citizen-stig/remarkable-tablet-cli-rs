@@ -102,8 +102,11 @@ impl<'a> Reader<'a> {
     /// scoped to its content.
     pub fn read_subblock(&mut self, index: u32) -> Result<Reader<'a>, ParseError> {
         self.expect_tag(index, TagType::Length4)?;
-        let length = usize::try_from(self.read_u32()?)
-            .map_err(|_| ParseError::InvalidBlock("subblock length overflows usize"))?;
+        let length = self.read_u32()?;
+        let length = usize::try_from(length).map_err(|_| ParseError::LengthOverflow {
+            what: "subblock length",
+            got: length.into(),
+        })?;
         self.read_bounded(length)
     }
 
@@ -111,8 +114,11 @@ impl<'a> Reader<'a> {
     /// `varuint string_length, bool is_ascii, [string_length bytes UTF-8]`.
     pub fn read_string_subblock(&mut self, index: u32) -> Result<&'a str, ParseError> {
         let mut sub = self.read_subblock(index)?;
-        let str_len = usize::try_from(sub.read_varuint()?)
-            .map_err(|_| ParseError::InvalidBlock("string length overflows usize"))?;
+        let str_len = sub.read_varuint()?;
+        let str_len = usize::try_from(str_len).map_err(|_| ParseError::LengthOverflow {
+            what: "string length",
+            got: str_len,
+        })?;
         let _is_ascii = sub.read_bool()?;
         let bytes = sub.read_bytes(str_len)?;
         std::str::from_utf8(bytes).map_err(|_| ParseError::InvalidUtf8)
